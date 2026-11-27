@@ -1,0 +1,710 @@
+<div class="mapping-container">
+  <!-- Toast Notification -->
+  @if (successMessage()) {
+    <div class="alert alert-success alert-dismissible fade show mapping-toast" role="alert">
+      <div class="d-flex align-items-center gap-2">
+        <i class="bi bi-check-circle-fill fs-5"></i>
+        <div>{{ successMessage() }}</div>
+      </div>
+      <button type="button" class="btn-close" (click)="successMessage.set(null)" aria-label="Close"></button>
+    </div>
+  }
+
+  <!-- Header Card -->
+  <div class="mapping-header-card">
+    <div class="header-main">
+      <div class="header-icon">
+        <i class="bi bi-person-check-fill"></i>
+      </div>
+      <div>
+        <div class="badge-row">
+          <span class="portal-tag">HRMS Portal</span>
+          <span class="module-tag">Workflow Engine</span>
+        </div>
+        <h1 class="page-title">Employee Officer Mapping</h1>
+        
+      </div>
+    </div>
+
+    <!-- Stats summary -->
+    <div class="header-stats">
+      <div class="stat-pill">
+        <span class="stat-num text-primary">{{ totalCount() }}</span>
+        <span class="stat-label">Total Profiles</span>
+      </div>
+      <div class="stat-pill">
+        <span class="stat-num text-success">{{ mappedCount() }}</span>
+        <span class="stat-label">Mapped</span>
+      </div>
+      <div class="stat-pill">
+        <span class="stat-num text-warning">{{ unmappedCount() }}</span>
+        <span class="stat-label">Not Mapped</span>
+      </div>
+      <button class="btn btn-outline-secondary btn-sm refresh-btn" (click)="loadEmployees()" [disabled]="isLoading()" title="Refresh List">
+        <i class="bi bi-arrow-clockwise" [class.spin]="isLoading()"></i>
+      </button>
+    </div>
+  </div>
+
+  <!-- Filter & Search Toolbar -->
+  <div class="toolbar-card">
+    <!-- Left: Modern Search Bar -->
+    <div class="toolbar-search-wrapper">
+      <div class="search-input-group">
+        <span class="search-icon-addon">
+          <i class="bi bi-search"></i>
+        </span>
+        <input 
+          type="text" 
+          class="toolbar-search-input" 
+          placeholder="Search by Employee Code, Name, Mobile, Designation, Office..."
+          [(ngModel)]="searchQuery" 
+          (ngModelChange)="onSearchChange()" />
+        @if (searchQuery()) {
+          <button type="button" class="search-clear-trigger" (click)="clearSearch()" title="Clear search">
+            <i class="bi bi-x-circle-fill"></i>
+          </button>
+        }
+      </div>
+    </div>
+
+    <!-- Right: Filters & Segmented Switcher -->
+    <div class="toolbar-filters-wrapper">
+      <!-- Department Filter Dropdown -->
+      <div class="filter-dropdown-wrapper" [class.filter-active]="selectedDepartment() > 0" title="Filter by Department">
+        <div class="filter-icon-prefix">
+          <i class="bi bi-building"></i>
+        </div>
+        <select 
+          class="modern-filter-select" 
+          [ngModel]="selectedDepartment()" 
+          (ngModelChange)="onDepartmentChange(+$event)">
+          <option [value]="0">All Departments</option>
+          @for (d of departments(); track d.id) {
+            <option [value]="d.id">{{ d.name }}</option>
+          }
+        </select>
+      </div>
+
+      <!-- Designation Filter Dropdown -->
+      <div class="filter-dropdown-wrapper" [class.filter-active]="selectedDesignation() > 0" title="Filter by Designation">
+        <div class="filter-icon-prefix">
+          <i class="bi bi-briefcase"></i>
+        </div>
+        <select 
+          class="modern-filter-select" 
+          [ngModel]="selectedDesignation()" 
+          (ngModelChange)="onDesignationChange(+$event)">
+          <option [value]="0">All Designations</option>
+          @for (des of designations(); track des.id) {
+            <option [value]="des.id">{{ des.name }}</option>
+          }
+        </select>
+      </div>
+
+      <!-- Segmented Status Switcher -->
+      <div class="status-segment-group" role="group" aria-label="Mapping status filter">
+        <button 
+          type="button" 
+          class="segment-pill" 
+          [class.active]="selectedStatus() === 'ALL'"
+          (click)="setStatusFilter('ALL')">
+          <span>All</span>
+          <span class="segment-count">{{ totalCount() }}</span>
+        </button>
+        <button 
+          type="button" 
+          class="segment-pill segment-mapped" 
+          [class.active]="selectedStatus() === 'MAPPED'"
+          (click)="setStatusFilter('MAPPED')">
+          <i class="bi bi-check-circle-fill text-success"></i>
+          <span>Mapped</span>
+          <span class="segment-count count-mapped">{{ mappedCount() }}</span>
+        </button>
+        <button 
+          type="button" 
+          class="segment-pill segment-unmapped" 
+          [class.active]="selectedStatus() === 'NOT_MAPPED'"
+          (click)="setStatusFilter('NOT_MAPPED')">
+          <i class="bi bi-dash-circle-fill text-warning"></i>
+          <span>Not Mapped</span>
+          <span class="segment-count count-unmapped">{{ unmappedCount() }}</span>
+        </button>
+      </div>
+
+      <!-- Reset Active Filters Button -->
+      @if (hasActiveFilters()) {
+        <button type="button" class="btn-reset-filters" (click)="resetAllFilters()" title="Reset all search and filters">
+          <i class="bi bi-arrow-counterclockwise"></i>
+          <span>Reset</span>
+        </button>
+      }
+    </div>
+  </div>
+
+  <!-- Error Alert -->
+  @if (errorMessage()) {
+    <div class="alert alert-danger d-flex align-items-center gap-2 mb-3">
+      <i class="bi bi-exclamation-triangle-fill fs-5"></i>
+      <div>{{ errorMessage() }}</div>
+      <button class="btn btn-outline-danger btn-sm ms-auto" (click)="loadEmployees()">Retry</button>
+    </div>
+  }
+
+  <!-- Employees Table Card -->
+  <div class="table-card">
+    <div class="table-responsive">
+      <table class="table custom-table align-middle">
+        <thead>
+          <tr>
+            <th>Employee Code</th>
+            <th>Employee Name</th>
+            <th>Designation</th>
+            <th>Place & Posting</th>
+            <th>Department</th>
+            <th>Mobile Number</th>
+            <!-- <th class="text-center">Profile Completion</th> -->
+            <th class="text-center">Mapping Status</th>
+            <th class="text-end">Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          <!-- Loading State -->
+          @if (isLoading()) {
+            <tr>
+              <td colspan="9" class="text-center py-5 text-muted">
+                <div class="spinner-border text-primary spinner-border-sm mb-2" role="status"></div>
+                <div>Loading 100% completed profile employees from database...</div>
+              </td>
+            </tr>
+          }
+
+          <!-- Empty State -->
+          @if (!isLoading() && employees().length === 0) {
+            <tr>
+              <td colspan="9" class="text-center py-5">
+                <div class="empty-state">
+                  <i class="bi bi-people empty-icon"></i>
+                  <h5 class="mt-2">No Matching Employees Found</h5>
+                  <p class="text-muted mb-3">
+                    No employees with 100% completed profiles match your current search or filter criteria.
+                  </p>
+                  <button class="btn btn-sm btn-outline-secondary" (click)="clearSearch(); setStatusFilter('ALL'); onDepartmentChange(0); onDesignationChange(0);">
+                    Reset Filters
+                  </button>
+                </div>
+              </td>
+            </tr>
+          }
+
+          <!-- Data Rows -->
+          @if (!isLoading()) {
+            @for (emp of employees(); track emp.employeeId) {
+              <tr [class.table-light-active]="emp.isMapped">
+                <td class="fw-bold font-monospace text-primary">
+                  {{ emp.employeeCode || ('EMP-' + emp.employeeId) }}
+                </td>
+                <td>
+                  <div class="fw-semibold">{{ emp.employeeName }}</div>
+                  <small class="text-muted">ID: #{{ emp.employeeId }}</small>
+                </td>
+                <td>{{ emp.designationName || '—' }}</td>
+                <td>
+                  <i class="bi bi-geo-alt text-secondary me-1"></i>
+                  {{ emp.officeName || '—' }}
+                </td>
+                <td>{{ emp.departmentName || 'General Administration' }}</td>
+                <td>
+                  @if (emp.officialMobile) {
+                    <span class="font-monospace">
+                      <i class="bi bi-telephone text-muted me-1"></i>{{ emp.officialMobile }}
+                    </span>
+                  } @else {
+                    <span class="text-muted">—</span>
+                  }
+                </td>
+                <!-- <td class="text-center">
+                  <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1">
+                    <i class="bi bi-check2-circle me-1"></i>100%
+                  </span>
+                </td> -->
+                <td class="text-center">
+                  @if (emp.isMapped) {
+                    <span class="badge bg-success text-white px-2 py-1" [title]="'Workflow: ' + (emp.workflowName || 'Active Flow')">
+                      <i class="bi bi-check-all me-1"></i>Mapped
+                    </span>
+                  } @else {
+                    <span class="badge bg-secondary-subtle text-secondary border px-2 py-1">
+                      Not Mapped
+                    </span>
+                  }
+                  @if (emp.workflowName) {
+                    <div class="workflow-name-tag text-truncate" [title]="emp.workflowName">
+                      {{ emp.workflowName }}
+                    </div>
+                  }
+                </td>
+                <td class="text-end">
+                  <button 
+                    type="button" 
+                    [class.btn-assign-officer]="!emp.isMapped"
+                    [class.btn-update-officer]="emp.isMapped"
+                    (click)="openMappingModal(emp)">
+                    <i class="bi" [class.bi-diagram-3-fill]="!emp.isMapped" [class.bi-pencil-square]="emp.isMapped"></i>
+                    <span>{{ emp.isMapped ? 'Update Mapping' : 'Assign Officer' }}</span>
+                  </button>
+                </td>
+              </tr>
+            }
+          }
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Pagination Footer -->
+    @if (totalCount() > 0) {
+      <div class="pagination-footer">
+        <div class="pagination-info text-muted small">
+          Showing <strong>{{ (currentPage() - 1) * pageSize() + 1 }}</strong> to 
+          <strong>{{ (currentPage() * pageSize() > totalCount()) ? totalCount() : (currentPage() * pageSize()) }}</strong> of 
+          <strong>{{ totalCount() }}</strong> entries
+        </div>
+        <div class="pagination-controls btn-group btn-group-sm">
+          <button 
+            class="btn btn-outline-secondary" 
+            [disabled]="currentPage() <= 1" 
+            (click)="setPage(currentPage() - 1)">
+            <i class="bi bi-chevron-left"></i> Previous
+          </button>
+          <span class="btn btn-outline-secondary disabled px-3">
+            Page {{ currentPage() }} of {{ totalPages() }}
+          </span>
+          <button 
+            class="btn btn-outline-secondary" 
+            [disabled]="currentPage() >= totalPages()" 
+            (click)="setPage(currentPage() + 1)">
+            Next <i class="bi bi-chevron-right"></i>
+          </button>
+        </div>
+      </div>
+    }
+  </div>
+
+  <!-- ============================================================== -->
+  <!-- OFFICER MAPPING MODAL -->
+  <!-- ============================================================== -->
+  @if (isModalOpen()) {
+    <div class="modal-backdrop-custom">
+      <div class="modal-dialog-custom">
+        <div class="modal-content-custom">
+          <!-- Modal Header -->
+          <div class="modal-header-custom">
+            <div class="d-flex align-items-center gap-3">
+              <div class="modal-header-icon">
+                <i class="bi bi-diagram-3-fill"></i>
+              </div>
+              <div>
+                <div class="d-flex align-items-center gap-2">
+                  <h5 class="modal-title-custom m-0">
+                    {{ selectedEmployee()?.isMapped ? 'Update Officer Mapping' : 'Assign Officer Mapping' }}
+                  </h5>
+                  
+                </div>
+               
+              </div>
+            </div>
+            <button type="button" class="btn-close-custom" (click)="closeModal()" aria-label="Close" title="Close modal">
+              <i class="bi bi-x-lg"></i>
+            </button>
+          </div>
+
+          <!-- Modal Body -->
+          <div class="modal-body-custom">
+            <!-- Loading Overlay in Modal -->
+            @if (isModalLoading()) {
+              <div class="modal-loader">
+                <div class="spinner-border text-primary" role="status"></div>
+                <div class="mt-2 text-muted fw-medium">Loading workflow hierarchy and mapping data...</div>
+              </div>
+            }
+
+            @if (!isModalLoading()) {
+              <!-- Error Banner inside Modal -->
+              @if (modalErrorMessage()) {
+                <div class="alert alert-danger d-flex align-items-center gap-2 mb-3 shadow-sm border-danger-subtle">
+                  <i class="bi bi-exclamation-triangle-fill fs-5 text-danger"></i>
+                  <div class="flex-grow-1">{{ modalErrorMessage() }}</div>
+                  <button type="button" class="btn-close" (click)="modalErrorMessage.set(null)" aria-label="Close"></button>
+                </div>
+              }
+
+              <!-- Employee Info Header Card -->
+              @if (selectedEmployee(); as emp) {
+                <div class="emp-profile-card mb-4">
+                  <div class="emp-profile-avatar">
+                    <i class="bi bi-person-fill"></i>
+                  </div>
+                  <div class="emp-profile-content">
+                    <div class="emp-profile-header">
+                      <div class="emp-profile-name">{{ emp.employeeName }}</div>
+                      <span class="badge profile-complete-badge">
+                        <i class="bi bi-patch-check-fill me-1"></i>100% Profile Verified
+                      </span>
+                    </div>
+                    <div class="emp-chips-grid">
+                      <div class="emp-chip">
+                        <i class="bi bi-person-badge-fill text-primary"></i>
+                        <span class="chip-label">Code:</span>
+                        <strong class="font-monospace text-primary">{{ emp.employeeCode || ('EMP-' + emp.employeeId) }}</strong>
+                      </div>
+                      <div class="emp-chip">
+                        <i class="bi bi-briefcase-fill text-secondary"></i>
+                        <span class="chip-label">Role:</span>
+                        <strong>{{ emp.designationName || '—' }}</strong>
+                      </div>
+                      <div class="emp-chip">
+                        <i class="bi bi-building-fill text-teal"></i>
+                        <span class="chip-label">Dept:</span>
+                        <span>{{ emp.departmentName || 'General Administration' }}</span>
+                      </div>
+                      <div class="emp-chip">
+                        <i class="bi bi-geo-alt-fill text-danger"></i>
+                        <span class="chip-label">Posting:</span>
+                        <span>{{ emp.officeName || '—' }}</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              }
+
+              <!-- Step 2.1: Select Workflow -->
+              <div class="workflow-select-card mb-4">
+                <div class="workflow-card-header">
+                  <div class="d-flex align-items-center gap-2">
+                    <i class="bi bi-diagram-3-fill text-primary fs-5"></i>
+                    <label class="workflow-card-label m-0">
+                      Select Approval Workflow <span class="text-danger">*</span>
+                    </label>
+                  </div>
+                  @if (selectedWorkflowId()) {
+                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle">
+                      {{ levelAssignments().length }} Level{{ levelAssignments().length === 1 ? '' : 's' }} Configured
+                    </span>
+                  }
+                </div>
+                <div class="workflow-select-wrapper mt-2">
+                  <select 
+                    class="form-select form-select-lg modern-workflow-select" 
+                    [ngModel]="selectedWorkflowId()" 
+                    (ngModelChange)="onWorkflowSelect(+$event)">
+                    <option [ngValue]="null" disabled>-- Choose an Active Workflow --</option>
+                    @for (wf of availableWorkflows(); track wf.workflowId) {
+                      <option [value]="wf.workflowId">
+                        {{ wf.workflowName }} ({{ wf.totalLevels || 0 }} Levels) &bull; [{{ wf.moduleCode }}]
+                      </option>
+                    }
+                  </select>
+                </div>
+                
+              </div>
+
+              <!-- Section 3 & 4: Dynamic Level-wise Officer Assignment -->
+              @if (levelAssignments().length > 0) {
+                <div class="levels-container mb-4">
+                  <!-- <div class="d-flex justify-content-between align-items-center mb-3">
+                    <h6 class="section-heading m-0">
+                      <i class="bi bi-layers-half text-primary me-2"></i>Workflow Approval Levels & Assigned Officers
+                    </h6>
+                    <span class="small text-muted">Configure each level below</span>
+                  </div> -->
+
+                  <div class="level-cards-list">
+                    @for (level of levelAssignments(); track level.workflowLevelId; let idx = $index) {
+                      <div 
+                        class="level-card"
+                        [class.has-officer]="level.selectedOfficer !== null"
+                        [class.is-mandatory-card]="level.isMandatory"
+                        [class.is-dropdown-open]="level.showDropdown">
+                        
+                        <!-- Level Card Header -->
+                        <div class="level-card-header">
+                          <div class="d-flex align-items-center gap-2.5">
+                            <span class="level-badge">{{ level.levelCode }}</span>
+                            <div>
+                              <span class="level-title fw-bold">&nbsp;&nbsp;{{ level.levelName }}</span>
+                            </div>
+                          </div>
+                          <div class="d-flex align-items-center gap-2">
+                            @if (level.selectedOfficer !== null) {
+                              <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1">
+                                <i class="bi bi-check2-circle me-1"></i>Assigned
+                              </span>
+                            }
+                            @if (level.isMandatory) {
+                              <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-2 py-1">
+                                <i class="bi bi-asterisk me-1"></i>Mandatory
+                              </span>
+                            } @else {
+                              <span class="badge bg-secondary-subtle text-secondary border px-2 py-1">
+                                Optional
+                              </span>
+                            }
+                          </div>
+                        </div>
+
+                        <!-- Level Card Body: SIDE-BY-SIDE DROPDOWNS -->
+                        <div class="level-card-body">
+                          <div class="level-two-column-grid">
+                            
+                            <!-- Column 1: Select Employee Type -->
+                            <div class="level-field-col">
+                              <label class="form-label-modern">
+                                <i class="bi bi-people-fill text-primary me-1.5"></i>
+                                <span>&nbsp;&nbsp;Select Employee Type</span>
+                                <span class="text-danger">*</span>
+                              </label>
+                              <div class="select-wrapper">
+                                <select 
+                                  class="form-select modern-control" 
+                                  [(ngModel)]="level.employeeType" 
+                                  (ngModelChange)="onEmployeeTypeChange(level)">
+                                  <option value="GOVERNMENT">🏛️ Government Officer</option>
+                                  <option value="CONTRACTUAL">💼 Contractual</option>
+                                </select>
+                              </div>
+                              
+                            </div>
+
+                            <!-- Column 2: Select Employee -->
+                            <div class="level-field-col">
+                              <label class="form-label-modern">
+                                <i class="bi bi-person-check-fill text-primary me-1.5"></i>
+                                <span>&nbsp;&nbsp;Select Officer / Approver</span>
+                                <span class="text-danger">*</span>
+                              </label>
+
+                              <!-- Case A: Officer is already selected -->
+                              @if (level.selectedOfficer; as officer) {
+                                <div class="selected-officer-card">
+                                  <div class="selected-officer-avatar">
+                                    <i class="bi bi-person-check-fill"></i>
+                                  </div>
+                                  <div class="selected-officer-details">
+                                    <div class="d-flex align-items-center gap-2 flex-wrap">
+                                      <span class="officer-name-title">{{ officer.name }}</span>
+                                      <span class="badge bg-primary text-white font-monospace officer-id-pill">
+                                        <i class="bi bi-person-vcard me-1"></i>Emp ID: {{ officer.code }}
+                                      </span>
+                                    </div>
+                                    <div class="selected-officer-meta mt-1">
+                                      @if (officer.designation) {
+                                        <span class="badge bg-secondary-subtle text-secondary me-1.5">
+                                          {{ officer.designation }}
+                                        </span>
+                                      }
+                                      @if (officer.mobile) {
+                                        <span class="meta-item font-monospace me-2">
+                                          <i class="bi bi-telephone text-muted"></i> {{ officer.mobile }}
+                                        </span>
+                                      }
+                                      @if (officer.office) {
+                                        <span class="meta-item">
+                                          <i class="bi bi-geo-alt text-muted"></i> {{ officer.office }}
+                                        </span>
+                                      }
+                                    </div>
+                                  </div>
+                                  <button 
+                                    type="button" 
+                                    class="btn btn-outline-danger btn-sm change-officer-btn" 
+                                    (click)="clearOfficer(level)" 
+                                    title="Change Officer">
+                                    <i class="bi bi-pencil-square me-1"></i>Change
+                                  </button>
+                                </div>
+                              } @else {
+                                <!-- Case B: Dropdown Combobox (Select or Search) -->
+                                <div class="officer-combobox-wrapper">
+                                  <div class="officer-input-group">
+                                    <span class="input-icon-addon">
+                                      <i class="bi bi-search"></i>
+                                    </span>
+                                    <input 
+                                      type="text" 
+                                      class="officer-search-input" 
+                                      [placeholder]="level.employeeType === 'GOVERNMENT' ? 'Search Government Officer by Name, ID, Mobile...' : 'Search Contractual Employee by Name, ID, Mobile...'" 
+                                      [(ngModel)]="level.searchQuery" 
+                                      (input)="onSearchInput(level)"
+                                      (focus)="openDropdown(level)"
+                                      (click)="openDropdown(level)" />
+                                    @if (level.isSearching) {
+                                      <span class="input-spinner-addon">
+                                        <div class="spinner-border spinner-border-sm text-primary" role="status"></div>
+                                      </span>
+                                    }
+                                    <button 
+                                      type="button" 
+                                      class="officer-chevron-trigger" 
+                                      (click)="toggleDropdown(level, $event)"
+                                      [title]="level.showDropdown ? 'Close dropdown' : 'Open dropdown to select officer'">
+                                      <i class="bi" [class.bi-chevron-down]="!level.showDropdown" [class.bi-chevron-up]="level.showDropdown"></i>
+                                    </button>
+                                  </div>
+
+                                  <!-- Floating Dropdown Panel -->
+                                  @if (level.showDropdown) {
+                                    <div class="officer-dropdown-panel shadow-lg">
+                                      <div class="dropdown-header-bar d-flex justify-content-between align-items-center px-3 py-2">
+                                        <span class="small fw-semibold text-muted">
+                                          <i class="bi bi-people me-1"></i>{{ level.searchResults.length }} Available {{ level.employeeType === 'GOVERNMENT' ? 'Government Officers' : 'Contractual Employees' }}
+                                        </span>
+                                        <span class="small text-muted fst-italic">Click to select or type to filter</span>
+                                      </div>
+
+                                      @if (level.isSearching) {
+                                        <div class="p-3 text-center text-muted small">
+                                          <div class="spinner-border spinner-border-sm text-primary me-2" role="status"></div>
+                                          Loading officers from database...
+                                        </div>
+                                      }
+
+                                      @if (!level.isSearching && level.searchResults.length === 0) {
+                                        <div class="p-3 text-center text-muted small">
+                                          <i class="bi bi-person-x fs-4 d-block mb-1 text-secondary"></i>
+                                          No matching {{ level.employeeType === 'GOVERNMENT' ? 'Government Officers' : 'Contractual Employees' }} found.
+                                        </div>
+                                      }
+
+                                      <div class="officer-scrollable-list">
+                                        @for (opt of level.searchResults; track opt.recordId) {
+                                          <div 
+                                            class="officer-dropdown-item" 
+                                            (click)="selectOfficer(level, opt)">
+                                            <div class="d-flex justify-content-between align-items-center gap-2">
+                                              <div class="d-flex align-items-center gap-2.5">
+                                                <div class="officer-item-avatar">
+                                                  <i class="bi bi-person-badge text-primary"></i>
+                                                </div>
+                                                <div>
+                                                  <div class="officer-name-text">{{ opt.name }}</div>
+                                                  <div class="small text-muted d-flex align-items-center gap-2 flex-wrap mt-1">
+                                                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle font-monospace px-2 py-0.5">
+                                                      <i class="bi bi-person-vcard me-1"></i>Emp ID: {{ opt.code }}
+                                                    </span>
+                                                    <span class="text-secondary">{{ opt.designation || 'No Designation' }}</span>
+                                                    @if (opt.office) {
+                                                      <span>&bull; {{ opt.office }}</span>
+                                                    }
+                                                  </div>
+                                                </div>
+                                              </div>
+                                              <div class="text-end font-monospace text-primary small ps-2 flex-shrink-0">
+                                                <i class="bi bi-telephone me-1 text-muted"></i>{{ opt.mobile || '—' }}
+                                              </div>
+                                            </div>
+                                          </div>
+                                        }
+                                      </div>
+                                    </div>
+                                  }
+                                </div>
+                              }
+
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    }
+                  </div>
+                </div>
+              }
+
+              <!-- Empty Workflow Levels Warning -->
+              @if (selectedWorkflowId() && levelAssignments().length === 0) {
+                <div class="alert alert-warning d-flex align-items-center gap-2">
+                  <i class="bi bi-exclamation-triangle-fill fs-5"></i>
+                  <div>No levels are configured for this workflow. Please select a workflow with active approval levels.</div>
+                </div>
+              }
+
+              <!-- Step 2: SIDE-BY-SIDE VALIDITY DATE RANGE CARD -->
+              @if (levelAssignments().length > 0) {
+                <div class="validity-period-card mb-3">
+                  <!-- <div class="validity-header">
+                    <div class="d-flex align-items-center gap-2">
+                      <div class="validity-icon">
+                        <i class="bi bi-calendar2-week-fill text-primary"></i>
+                      </div>
+                     
+                    </div>
+                    <span class="badge bg-success-subtle text-success border border-success-subtle px-2.5 py-1">
+                      <i class="bi bi-shield-check me-1"></i>Active Validity
+                    </span>
+                  </div> -->
+
+                  <div class="validity-grid mt-3">
+                    <div class="validity-field">
+                      <label class="form-label-modern">
+                        <i class="bi bi-calendar-event text-primary me-1.5"></i>
+                        <span>&nbsp;&nbsp;Effective From</span>
+                        <span class="text-danger">*</span>
+                      </label>
+                      <div class="date-input-group">
+                        <input type="date" class="form-control modern-control date-control" [(ngModel)]="effectiveFrom" />
+                      </div>
+                      <span class="field-hint text-muted">
+                        <i class="bi bi-info-circle me-1"></i>Starts immediately upon saving
+                      </span>
+                    </div>
+
+                    <div class="validity-field">
+                      <label class="form-label-modern">
+                        <i class="bi bi-calendar-check text-secondary me-1.5"></i>
+                        <span>&nbsp;&nbsp;Effective To</span>
+                        <span class="badge bg-light text-secondary border ms-1 fw-normal">Optional</span>
+                      </label>
+                      <div class="date-input-group">
+                        <input type="date" class="form-control modern-control date-control" [(ngModel)]="effectiveTo" />
+                      </div>
+                      <span class="field-hint text-muted">
+                        <i class="bi bi-infinity me-1"></i>Leave blank for open-ended / indefinite validity
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              }
+
+            }
+          </div>
+
+          <!-- Modal Footer -->
+          <div class="modal-footer-custom">
+            <div class="modal-footer-info d-flex align-items-center gap-2 me-auto text-muted small">
+              <i class="bi bi-shield-lock-fill text-primary"></i>
+              <span>Transactional Save &bull; Validated Levels</span>
+            </div>
+            <button type="button" class="btn-modal-cancel" (click)="closeModal()" [disabled]="isSaving()">
+              <i class="bi bi-x-circle"></i>
+              <span>Cancel</span>
+            </button>
+            <button 
+              type="button" 
+              class="btn-modal-save" 
+              (click)="saveMapping()" 
+              [disabled]="isSaving() || isModalLoading() || !selectedWorkflowId() || levelAssignments().length === 0">
+              @if (isSaving()) {
+                <span class="spinner-border spinner-border-sm" role="status"></span>
+                <span>Saving Mapping...</span>
+              } @else {
+                <i class="bi bi-check-circle-fill"></i>
+                <span>Save Mapping</span>
+              }
+            </button>
+          </div>
+
+        </div>
+      </div>
+    </div>
+  }
+
+</div>

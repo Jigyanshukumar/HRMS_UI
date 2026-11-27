@@ -1,0 +1,324 @@
+<main class="payroll-admin pay-components-page">
+  <nav class="pc-crumb">
+    <a routerLink="/dashboard" [queryParams]="{ role: 'admin' }">Home</a
+    ><i class="bi bi-chevron-right"></i><span>Masters</span><i class="bi bi-chevron-right"></i
+    ><b>Pay Components</b>
+  </nav>
+  <header class="pc-heading">
+    <div>
+      <span class="pc-kicker">PAYROLL MASTER DATA</span>
+      <h1>Pay Components</h1>
+      <p>
+        Reusable earning, deduction and employer contribution definitions used by salary
+        configurations.
+      </p>
+    </div>
+    <button type="button" class="pc-primary" (click)="openNew()">
+      <i class="bi bi-plus-lg"></i> Add pay component
+    </button>
+  </header>
+  <section class="pc-stats">
+    <article>
+      <span>Total Components</span>
+      <strong>{{ summaryLoading() ? '…' : summary().totalComponents }}</strong>
+      <small
+        >{{ summary().activeComponents }} active ·
+        {{ summary().inactiveComponents }} inactive</small
+      >
+    </article>
+    <article class="green">
+      <span>Earnings</span><strong>{{ summaryLoading() ? '…' : summary().earnings }}</strong>
+      <small>Pay components</small>
+    </article>
+    <article class="amber">
+      <span>Deductions</span><strong>{{ summaryLoading() ? '…' : summary().deductions }}</strong>
+      <small>Pay components</small>
+    </article>
+    <article class="green">
+      <span>Employer Contributions</span>
+      <strong>{{ summaryLoading() ? '…' : summary().employerContributions }}</strong>
+      <small>Pay components</small>
+    </article>
+  </section>
+  <p class="pc-error" *ngIf="summaryError()">{{ summaryError() }}</p>
+  <section class="pc-card">
+    <div class="pc-filters">
+      <label class="pc-search"
+        ><i class="bi bi-search"></i
+        ><input [(ngModel)]="search" placeholder="Search by code or name" /></label
+      ><select [(ngModel)]="typeFilter">
+        <option value="ALL">All component types</option>
+        <option *ngFor="let type of componentTypes()" [value]="type.id">
+          {{ type.name }}
+        </option></select
+      ><select [(ngModel)]="calcFilter">
+        <option value="ALL">All calculation types</option>
+        <option *ngFor="let type of calculationTypes()" [value]="type.id">
+          {{ type.name }}
+        </option></select
+      ><select [(ngModel)]="statusFilter">
+        <option value="ACTIVE">Active</option>
+        <option value="INACTIVE">Inactive</option>
+        <option value="ALL">All statuses</option>
+      </select>
+    </div>
+    <div class="pc-section-title">
+      <div>
+        <h2>Component Catalogue</h2>
+        <p>Sorted by calculation priority.</p>
+      </div>
+    </div>
+    <div class="pc-table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Priority</th>
+            <th>Code &amp; name</th>
+            <th>Type</th>
+            <th>Calculation</th>
+            <th>Formula / rule</th>
+            <th>LOP</th>
+            <th>Taxable</th>
+            <th>Status</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let row of filtered">
+            <td>{{ row.calcPriority }}</td>
+            <td>
+              <strong>{{ row.code }}</strong
+              ><small>{{ row.name }}</small>
+            </td>
+            <td>
+              <span
+                class="pc-type"
+                [class.deduct]="row.componentTypeName.toLowerCase().includes('deduct')"
+                >{{ row.componentTypeName }}</span
+              >
+            </td>
+            <td>{{ row.calcTypeName }}</td>
+            <td>
+              {{
+                row.calcTypeName.toLowerCase() === 'fixed'
+                  ? 'Fixed amount / matrix rate'
+                  : row.calcTypeName.toLowerCase() === 'percentage'
+                    ? 'Base component percentage'
+                    : 'Configured calculation rule'
+              }}
+            </td>
+            <td>{{ row.isProrated ? 'Yes' : 'No' }}</td>
+            <td>{{ row.isTaxable ? 'Yes' : 'No' }}</td>
+            <td>
+              <span class="pc-badge" [class.locked]="row.isActive">{{
+                row.isActive ? 'ACTIVE' : 'INACTIVE'
+              }}</span>
+            </td>
+            <td>
+              <button
+                type="button"
+                class="pc-status-action"
+                [class.activate]="!row.isActive"
+                [disabled]="changingStatusIds().has(row.componentId) || (!row.isActive && !canActivate(row))"
+                [attr.title]="!row.isActive && !canActivate(row) ? 'Only BASIC can use the pay matrix and must be a fixed earning.' : null"
+                (click)="toggleActive(row)"
+              >
+                {{ changingStatusIds().has(row.componentId) ? 'Updating…' : row.isActive ? 'Deactivate' : 'Activate' }}
+              </button>
+            </td>
+          </tr>
+          <tr *ngIf="loading()">
+            <td colspan="9" class="pc-empty">Loading pay components…</td>
+          </tr>
+          <tr *ngIf="error() && !loading()">
+            <td colspan="9" class="pc-empty">{{ error() }}</td>
+          </tr>
+          <tr *ngIf="!loading() && !error() && !filtered.length">
+            <td colspan="9" class="pc-empty">No pay components match these filters.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+  <div class="pc-modal-backdrop pay-component-backdrop" *ngIf="showForm()">
+    <section
+      class="pc-modal pay-component-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="pay-component-title"
+    >
+      <header class="pay-component-modal-header">
+        <button
+          type="button"
+          class="pc-modal-close"
+          [disabled]="saving()"
+          (click)="showForm.set(false)"
+          aria-label="Close"
+        >
+          <i class="bi bi-x-lg"></i>
+        </button>
+        <span class="pc-kicker">MASTER DEFINITION</span>
+        <h2 id="pay-component-title">Add Pay Component</h2>
+        <p>Define one reusable earning, deduction, or employer contribution component.</p>
+      </header>
+      <div class="pc-form-grid">
+        <label>Component code<input [ngModel]="code" (ngModelChange)="setCode($event)" placeholder="UPPER CASE" /></label>
+        <label>Display name<input [(ngModel)]="name" /></label>
+        <label
+          >Component type<select
+            [(ngModel)]="componentTypeId"
+            [disabled]="isMatrixLinked"
+            (ngModelChange)="onComponentTypeChanged()"
+          >
+            <option [ngValue]="null">Choose component type</option>
+            <option *ngFor="let type of lookups().componentTypes" [ngValue]="type.componentTypeId">
+              {{ type.name }}
+            </option>
+          </select></label
+        >
+        <label
+          >Calculation type<select
+            [(ngModel)]="calcTypeId"
+            [disabled]="isMatrixLinked"
+          >
+            <option [ngValue]="null">Choose calculation type</option>
+            <option *ngFor="let type of lookups().calculationTypes" [ngValue]="type.calcTypeId">
+              {{ type.name }}
+            </option>
+          </select></label
+        >
+        <label
+          >Calculation priority<input
+            type="number"
+            [min]="
+              selectedComponentTypeCode === 'EARNING'
+                ? 1
+                : selectedComponentTypeCode === 'DEDUCTION'
+                  ? 10
+                  : 90
+            "
+            [max]="
+              selectedComponentTypeCode === 'EARNING'
+                ? 9
+                : selectedComponentTypeCode === 'DEDUCTION'
+                  ? 89
+                  : null
+            "
+            [(ngModel)]="calcPriority"
+          /><small
+            >{{
+              selectedComponentTypeCode === 'EARNING'
+                ? 'Earnings: 1–9'
+                : selectedComponentTypeCode === 'DEDUCTION'
+                  ? 'Deductions: 10–89'
+                  : selectedComponentTypeCode === 'EMPLOYER_CONTRIB'
+                    ? 'Employer contributions: 90+'
+                    : 'Choose a type to see its priority range.'
+            }}</small
+          ></label
+        >
+        <ng-container [ngSwitch]="selectedCalcTypeCode">
+          <label *ngSwitchCase="'FIXED'">
+            Default amount
+            <input
+              type="number"
+              min="0"
+              step="0.01"
+              [(ngModel)]="defaultValue"
+              [disabled]="isMatrixLinked"
+              [placeholder]="isMatrixLinked ? 'Fetched from employee pay matrix' : 'Enter amount'"
+            />
+            <small *ngIf="isMatrixLinked"
+              >Matrix-linked amount is stored as NULL and resolved from the employee’s pay matrix.</small
+            >
+          </label>
+          <ng-container *ngSwitchCase="'PERCENTAGE'">
+            <label>
+              Default percentage
+              <input
+                type="number"
+                min="0"
+                step="0.01"
+                [(ngModel)]="defaultValue"
+                placeholder="e.g. 12"
+              />
+            </label>
+            <label>
+              Base component code
+              <select [(ngModel)]="defaultBaseComponentCode">
+                <option value="">Select base component</option>
+                <option *ngFor="let component of availableBaseComponents" [value]="component.code">
+                  {{ component.code }} — {{ component.name }}
+                </option>
+              </select>
+            </label>
+            <label>
+              Maximum monthly cap (optional)
+              <input
+                type="number"
+                min="0"
+                step="0.01"
+                [(ngModel)]="defaultMaxCap"
+                placeholder="No cap"
+              />
+            </label>
+          </ng-container>
+          <ng-container *ngSwitchCase="'FORMULA'">
+          <label>
+              Formula expression
+              <textarea
+                [(ngModel)]="defaultFormula"
+                rows="3"
+                placeholder="e.g. MIN(BASIC, 15000) * 0.12"
+              ></textarea>
+            </label>
+            <label>
+              Maximum monthly cap (optional)
+              <input
+                type="number"
+                min="0"
+                step="0.01"
+                [(ngModel)]="defaultMaxCap"
+                placeholder="No cap"
+              />
+            </label>
+          </ng-container>
+        </ng-container>
+        <label class="check">
+          <input
+            type="checkbox"
+            [checked]="isMatrixLinked"
+            disabled
+          />
+          <span>Pay matrix (BASIC only)</span>
+        </label>
+        <label class="check">
+          <input type="checkbox" [(ngModel)]="isProrated" />
+          <span>LOP prorated</span>
+        </label>
+        <label class="check">
+          <input type="checkbox" [(ngModel)]="isTaxable" />
+          <span>Taxable</span>
+        </label>
+        <label class="check">
+          <input type="checkbox" [(ngModel)]="isActive" />
+          <span>Active</span>
+        </label>
+      </div>
+      <div class="pc-error" *ngIf="formError()">{{ formError() }}</div>
+      <footer>
+        <button
+          type="button"
+          class="pc-secondary"
+          (click)="showForm.set(false)"
+          [disabled]="saving()"
+        >
+          Cancel
+        </button>
+        <button type="button" class="pc-primary" (click)="save()" [disabled]="saving()">
+          {{ saving() ? 'Saving…' : 'Save component' }}
+        </button>
+      </footer>
+    </section>
+  </div>
+</main>

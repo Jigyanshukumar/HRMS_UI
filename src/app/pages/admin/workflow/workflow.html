@@ -1,0 +1,728 @@
+<div class="wf-container">
+  <!-- Top Header Banner -->
+  <header class="wf-header-card">
+    <div class="wf-header-main">
+      <div class="wf-header-icon">
+        <i class="bi bi-diagram-3-fill"></i>
+      </div>
+      <div>
+        <div class="wf-badge-row">
+          <span class="wf-portal-tag"><i class="bi bi-shield-lock-fill"></i> {{ language.t('ADMINISTRATION PORTAL', 'ADMINISTRATION PORTAL') }}</span>
+          <span class="wf-module-tag"><i class="bi bi-gear-wide-connected"></i> {{ language.t('Approval Engine', 'Approval Engine') }}</span>
+        </div>
+        <h1 class="wf-header-title">{{ language.t('Workflow & Approval Pipeline Management', 'Workflow & Approval Pipeline Management') }}</h1>
+        <p class="wf-header-sub">
+          {{ language.t('Configure dynamic multi-level approval hierarchies, assign level approver authorities (Reporting Officer, Roles, Users), define SLA days, and configure permission rules.', 'Configure dynamic multi-level approval hierarchies, assign level approver authorities (Reporting Officer, Roles, Users), define SLA days, and configure permission rules.') }}
+        </p>
+      </div>
+    </div>
+
+    <div class="wf-header-actions">
+      <button type="button" class="btn btn-outline-secondary me-2" (click)="loadWorkflows()" [disabled]="isLoading()">
+        <i class="bi bi-arrow-clockwise" [class.spin]="isLoading()"></i> Refresh
+      </button>
+      <button type="button" class="btn btn-primary-custom" (click)="openCreateModal()">
+        <i class="bi bi-plus-circle-fill me-1"></i> {{ language.t('+ Create Workflow', '+ Create Workflow') }}
+      </button>
+    </div>
+  </header>
+
+  <!-- Fixed Floating Toast Notifications -->
+  <div class="wf-toast-container" *ngIf="successMessage() || errorMessage()">
+    <div *ngIf="successMessage()" class="wf-toast wf-toast-success animate-slide-in">
+      <div class="wf-toast-icon"><i class="bi bi-check-circle-fill"></i></div>
+      <div class="wf-toast-content">
+        <strong class="wf-toast-title">Operation Successful</strong>
+        <p class="wf-toast-msg">{{ successMessage() }}</p>
+      </div>
+      <button type="button" class="wf-toast-close" (click)="clearAlerts()">&times;</button>
+    </div>
+
+    <div *ngIf="errorMessage()" class="wf-toast wf-toast-error animate-slide-in">
+      <div class="wf-toast-icon"><i class="bi bi-exclamation-triangle-fill"></i></div>
+      <div class="wf-toast-content">
+        <strong class="wf-toast-title">Action Failed</strong>
+        <p class="wf-toast-msg">{{ errorMessage() }}</p>
+      </div>
+      <button type="button" class="wf-toast-close" (click)="clearAlerts()">&times;</button>
+    </div>
+  </div>
+
+  <!-- Metric Summary Cards -->
+  <section class="wf-stats-grid">
+    <div class="wf-stat-card">
+      <div class="stat-icon bg-indigo"><i class="bi bi-diagram-3"></i></div>
+      <div class="stat-info">
+        <span class="stat-label">{{ language.t('Total Workflows', 'Total Workflows') }}</span>
+        <strong class="stat-num">{{ totalWorkflows() }}</strong>
+        <small class="stat-sub">{{ language.t('Configured in System', 'Configured in System') }}</small>
+      </div>
+    </div>
+
+    <div class="wf-stat-card">
+      <div class="stat-icon bg-emerald"><i class="bi bi-check-circle-fill"></i></div>
+      <div class="stat-info">
+        <span class="stat-label">{{ language.t('Published (Active)', 'Published (Active)') }}</span>
+        <strong class="stat-num">{{ publishedCount() }}</strong>
+        <small class="stat-sub">{{ language.t('Live Approval Pipelines', 'Live Approval Pipelines') }}</small>
+      </div>
+    </div>
+
+    <div class="wf-stat-card">
+      <div class="stat-icon bg-amber"><i class="bi bi-pencil-square"></i></div>
+      <div class="stat-info">
+        <span class="stat-label">{{ language.t('Draft Workflows', 'Draft Workflows') }}</span>
+        <strong class="stat-num">{{ draftCount() }}</strong>
+        <small class="stat-sub">{{ language.t('Under Configuration', 'Under Configuration') }}</small>
+      </div>
+    </div>
+
+    <div class="wf-stat-card">
+      <div class="stat-icon bg-blue"><i class="bi bi-layers-fill"></i></div>
+      <div class="stat-info">
+        <span class="stat-label">{{ language.t('Approval Levels', 'Approval Levels') }}</span>
+        <strong class="stat-num">{{ totalLevelsConfigured() }}</strong>
+        <small class="stat-sub">{{ language.t('Configured Across Workflows', 'Configured Across Workflows') }}</small>
+      </div>
+    </div>
+  </section>
+
+  <!-- Filter & Search Bar -->
+  <section class="wf-filter-card">
+    <div class="wf-search-box">
+      <i class="bi bi-search search-icon"></i>
+      <input
+        type="text"
+        class="form-control-custom wf-search-input"
+        [placeholder]="language.t('Search workflow by name or description...', 'Search workflow by name or description...')"
+        [value]="searchQuery()"
+        (input)="searchQuery.set($any($event.target).value)"
+      />
+    </div>
+
+    <div class="wf-filter-actions">
+      <div class="wf-select-wrapper">
+        <label class="filter-label"><i class="bi bi-folder2 me-1"></i>Module:</label>
+        <select
+          class="form-select-custom"
+          [value]="selectedModuleFilter()"
+          (change)="selectedModuleFilter.set($any($event.target).value)"
+        >
+          <option value="ALL">All Modules</option>
+          <option *ngFor="let m of modules()" [value]="m.id">{{ m.name }}</option>
+        </select>
+      </div>
+
+      <div class="wf-select-wrapper">
+        <label class="filter-label"><i class="bi bi-funnel me-1"></i>Status:</label>
+        <select
+          class="form-select-custom"
+          [value]="selectedStatusFilter()"
+          (change)="selectedStatusFilter.set($any($event.target).value)"
+        >
+          <option value="ALL">All Statuses</option>
+          <option value="PUBLISHED">Published</option>
+          <option value="DRAFT">Draft</option>
+          <option value="INACTIVE">Inactive</option>
+        </select>
+      </div>
+    </div>
+  </section>
+
+  <!-- Dynamic Workflow Table -->
+  <section class="wf-table-card">
+    <div class="table-responsive">
+      <table class="table wf-table align-middle">
+        <thead>
+          <tr>
+            <th scope="col" style="width: 25%;">Workflow Details</th>
+            <th scope="col" style="width: 15%;">Module & Dept</th>
+            <th scope="col" style="width: 20%;">Approval Levels Pipeline</th>
+            <th scope="col" style="width: 15%;">Validity Period</th>
+            <th scope="col" style="width: 10%;">Status</th>
+            <th scope="col" style="width: 15%; text-align: right;">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          <!-- Dynamic Iteration: No static hardcoded rows -->
+          <tr *ngFor="let wf of filteredWorkflows()">
+            <td>
+              <div class="wf-name-cell">
+                <div class="wf-icon-badge">
+                  <i class="bi bi-diagram-3"></i>
+                </div>
+                <div class="wf-details-col">
+                  <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <strong class="wf-title-text">{{ wf.workflowName }}</strong>
+                    <span *ngIf="wf.isDefault" class="wf-default-pill">
+                      <i class="bi bi-star-fill text-warning me-1"></i>Default
+                    </span>
+                  </div>
+                  <p class="wf-desc-text" *ngIf="wf.workflowDescription">{{ wf.workflowDescription }}</p>
+                </div>
+              </div>
+            </td>
+            <td>
+              <div class="wf-module-dept-cell">
+                <span class="wf-module-pill">
+                  <i class="bi bi-box-seam me-1"></i>{{ wf.moduleCode }}
+                </span>
+                <div class="wf-dept-text" [title]="wf.departmentName || 'General Dept'">
+                  <i class="bi bi-building me-1 text-muted"></i>{{ wf.departmentName || 'General Dept' }}
+                </div>
+              </div>
+            </td>
+            <td>
+              <div class="wf-pipeline-cell">
+                <div class="wf-levels-count-pill" (click)="openLevelDesigner(wf)" title="Click to view/configure levels">
+                  <span class="levels-count-bubble">{{ wf.totalLevels || 0 }}</span>
+                  <span class="levels-count-text">Level{{ (wf.totalLevels || 0) !== 1 ? 's' : '' }}</span>
+                </div>
+                <button
+                  type="button"
+                  class="btn-pipeline-configure"
+                  (click)="openLevelDesigner(wf)"
+                  title="Configure Approval Levels"
+                >
+                  <i class="bi bi-sliders2"></i>
+                  <span>Configure</span>
+                </button>
+              </div>
+            </td>
+            <td>
+              <div class="wf-validity-card">
+                <div class="validity-row">
+                  <span class="validity-label"><i class="bi bi-calendar-event me-1"></i>From:</span>
+                  <span class="validity-val">{{ wf.effectiveFrom | date:'dd-MMM-yyyy' }}</span>
+                </div>
+                <div class="validity-row" *ngIf="wf.effectiveTo">
+                  <span class="validity-label"><i class="bi bi-calendar-check me-1"></i>To:</span>
+                  <span class="validity-val">{{ wf.effectiveTo | date:'dd-MMM-yyyy' }}</span>
+                </div>
+                <div class="validity-row permanent-val" *ngIf="!wf.effectiveTo">
+                  <i class="bi bi-infinity me-1"></i>Permanent / Open
+                </div>
+              </div>
+            </td>
+            <td>
+              <span class="wf-status-badge" [ngClass]="getStatusBadgeClass(wf.workflowStatus)">
+                <span class="status-indicator-dot"></span>
+                <span>{{ wf.workflowStatus }}</span>
+              </span>
+            </td>
+            <td style="text-align: right;">
+              <div class="wf-action-buttons-group">
+                <!-- Configure Levels -->
+                <button
+                  type="button"
+                  class="wf-action-btn btn-action-levels"
+                  (click)="openLevelDesigner(wf)"
+                  title="Configure Approval Levels"
+                >
+                  <i class="bi bi-layers-half"></i>
+                  <span class="action-btn-label">Levels</span>
+                </button>
+
+                <!-- Officer Mapping -->
+                <button
+                  type="button"
+                  class="wf-action-btn btn-action-mapping"
+                  (click)="openOfficerMapping(wf)"
+                  title="Employee Officer Mapping"
+                >
+                  <i class="bi bi-person-gear"></i>
+                </button>
+
+                <!-- Edit Master -->
+                <button
+                  type="button"
+                  class="wf-action-btn btn-action-edit"
+                  (click)="openEditModal(wf)"
+                  title="Edit Workflow Details"
+                >
+                  <i class="bi bi-pencil-square"></i>
+                </button>
+
+                <!-- Publish -->
+                <button
+                  *ngIf="wf.workflowStatus === 'DRAFT'"
+                  type="button"
+                  class="wf-action-btn btn-action-publish"
+                  (click)="publishWorkflow(wf)"
+                  title="Publish Workflow"
+                >
+                  <i class="bi bi-send-check"></i>
+                </button>
+              </div>
+            </td>
+          </tr>
+
+          <!-- Dynamic Empty State: Shown when no data exists -->
+          <tr *ngIf="!isLoading() && filteredWorkflows().length === 0">
+            <td colspan="6" class="text-center py-5">
+              <div class="wf-empty-state">
+                <div class="empty-icon-wrap">
+                  <i class="bi bi-diagram-3"></i>
+                </div>
+                <h5>No Workflows Configured</h5>
+                <p class="text-muted">
+                  There are no approval workflows configured for this filter. Start by creating a workflow to automate approvals for Leave or Attendance.
+                </p>
+                <button type="button" class="btn btn-primary-custom mt-2" (click)="openCreateModal()">
+                  <i class="bi bi-plus-circle-fill me-1"></i> Create First Workflow
+                </button>
+              </div>
+            </td>
+          </tr>
+
+          <!-- Loading State -->
+          <tr *ngIf="isLoading()">
+            <td colspan="6" class="text-center py-5">
+              <div class="spinner-border text-primary" role="status">
+                <span class="visually-hidden">Loading workflows...</span>
+              </div>
+              <p class="text-muted mt-2">Loading workflow pipelines...</p>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ==============================================================
+       MODAL 1: CREATE / EDIT WORKFLOW MASTER (Fixed Dialog Overlay)
+       ============================================================== -->
+  <div class="modal-backdrop-custom" *ngIf="isCreateEditModalOpen()">
+    <div class="modal-dialog-custom">
+      <div class="modal-content-custom">
+        <div class="modal-header-custom">
+          <div class="d-flex align-items-center gap-2">
+            <div class="modal-header-icon">
+              <i class="bi bi-diagram-3-fill"></i>
+            </div>
+            <div>
+              <h4 class="m-0">{{ isEditMode() ? 'Edit Approval Workflow' : 'Create New Approval Workflow' }}</h4>
+              <small class="text-muted">Define workflow master details, scope, and applicability</small>
+            </div>
+          </div>
+          <button type="button" class="btn-close-custom" (click)="isCreateEditModalOpen.set(false)">&times;</button>
+        </div>
+
+        <form [formGroup]="workflowForm" (ngSubmit)="saveWorkflowMaster()">
+          <div class="modal-body-custom">
+            <div class="row g-3">
+              <!-- Workflow Name -->
+              <div class="col-md-8">
+                <label class="form-label-custom">Workflow Name <span class="req">*</span></label>
+                <input
+                  type="text"
+                  class="form-control-custom"
+                  formControlName="workflowName"
+                  placeholder="e.g. Standard Leave Approval Workflow"
+                  [class.is-invalid]="workflowForm.get('workflowName')?.touched && workflowForm.get('workflowName')?.invalid"
+                />
+                <small *ngIf="workflowForm.get('workflowName')?.touched && workflowForm.get('workflowName')?.invalid" class="text-danger d-block mt-1">
+                  Workflow name is required (min 3 chars).
+                </small>
+              </div>
+
+              <!-- Module Code -->
+              <div class="col-md-4">
+                <label class="form-label-custom">Module <span class="req">*</span></label>
+                <select class="form-select-custom" formControlName="moduleCode">
+                  <option *ngFor="let m of modules()" [value]="m.id">{{ m.name }}</option>
+                </select>
+              </div>
+
+              <!-- Workflow Description -->
+              <div class="col-12">
+                <label class="form-label-custom">Description / Scope</label>
+                <textarea
+                  class="form-control-custom"
+                  rows="2"
+                  formControlName="workflowDescription"
+                  placeholder="Explain the approval scope, e.g. Governs all contractual and regular employee leave applications."
+                ></textarea>
+              </div>
+
+              <!-- Department -->
+              <div class="col-md-6">
+                <label class="form-label-custom">Department <span class="req">*</span></label>
+                <select class="form-select-custom" formControlName="departmentId">
+                  <option *ngFor="let d of departments()" [value]="d.id">{{ d.name }}</option>
+                </select>
+              </div>
+
+              <!-- Status -->
+              <div class="col-md-6">
+                <label class="form-label-custom">Workflow Status <span class="req">*</span></label>
+                <select class="form-select-custom" formControlName="workflowStatus">
+                  <option value="DRAFT">DRAFT (Under configuration)</option>
+                  <option value="PUBLISHED">PUBLISHED (Active & Live)</option>
+                  <option value="INACTIVE">INACTIVE (Disabled)</option>
+                </select>
+              </div>
+
+              <!-- Effective From & To -->
+              <div class="col-md-6">
+                <label class="form-label-custom">Effective From <span class="req">*</span></label>
+                <input type="date" class="form-control-custom" formControlName="effectiveFrom" />
+              </div>
+              <div class="col-md-6">
+                <label class="form-label-custom">Effective To (Optional)</label>
+                <input type="date" class="form-control-custom" formControlName="effectiveTo" />
+                <small class="text-muted d-block mt-1">Leave empty for open/permanent validity.</small>
+              </div>
+
+              <!-- Is Default -->
+              <div class="col-12">
+                <div class="form-check form-switch mt-2">
+                  <input class="form-check-input" type="checkbox" id="isDefaultSwitch" formControlName="isDefault" />
+                  <label class="form-check-label fw-semibold ms-2" for="isDefaultSwitch">
+                    Set as Default Workflow for this Module & Department
+                  </label>
+                  <small class="d-block text-muted ms-4">When true, newly submitted requests in this module will automatically follow this approval pipeline.</small>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="modal-footer-custom">
+            <button type="button" class="btn btn-secondary" (click)="isCreateEditModalOpen.set(false)">Cancel</button>
+            <button type="submit" class="btn btn-primary-custom" [disabled]="isSaving()">
+              <span *ngIf="isSaving()" class="spinner-border spinner-border-sm me-1"></span>
+              {{ isEditMode() ? 'Save Changes' : 'Create & Proceed to Levels' }}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==============================================================
+       MODAL 2: VISUAL MULTI-LEVEL APPROVAL DESIGNER (Core Admin Feature)
+       ============================================================== -->
+  <div class="modal-backdrop-custom" *ngIf="isLevelDesignerModalOpen()">
+    <div class="modal-dialog-custom modal-xl-custom">
+      <div class="modal-content-custom">
+        <div class="modal-header-custom">
+          <div class="d-flex align-items-center gap-2">
+            <div class="modal-header-icon">
+              <i class="bi bi-layers-half"></i>
+            </div>
+            <div>
+              <h4 class="m-0">Configure Approval Hierarchy</h4>
+              <small class="text-muted">Workflow: <strong>{{ selectedWorkflow()?.workflowName }}</strong></small>
+            </div>
+          </div>
+          <button type="button" class="btn-close-custom" (click)="isLevelDesignerModalOpen.set(false)">&times;</button>
+        </div>
+
+        <div class="modal-body-custom">
+          <!-- Visual Pipeline Stepper Preview -->
+          <div class="pipeline-stepper-wrap mb-4">
+            <div class="stepper-header-title">
+              <i class="bi bi-bezier2 me-1"></i> Visual Approval Pipeline:
+            </div>
+            <div class="stepper-track">
+              <div class="step-node-item" *ngFor="let grp of levelsArray.controls; let idx = index">
+                <div class="step-node-circle">{{ grp.get('levelNo')?.value || (idx + 1) }}</div>
+                <div class="step-node-label">
+                  <strong>{{ grp.get('levelName')?.value || ('Level ' + (idx + 1)) }}</strong>
+                  <span class="step-node-type">{{ grp.get('approverType')?.value }}</span>
+                </div>
+                <div class="step-connector" *ngIf="idx < levelsArray.length - 1">
+                  <i class="bi bi-arrow-right"></i>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Levels Form Array -->
+          <form [formGroup]="levelsForm" (ngSubmit)="saveWorkflowLevels()">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+              <h6 class="fw-bold mb-0">Approval Levels (Executed Sequentially from Level 1 onwards)</h6>
+              <button type="button" class="btn btn-sm btn-outline-primary" (click)="addLevelGroup()">
+                <i class="bi bi-plus-circle me-1"></i> + Add Approval Level
+              </button>
+            </div>
+
+            <div formArrayName="levels" class="levels-container">
+              <div
+                *ngFor="let lvlGroup of levelsArray.controls; let i = index"
+                [formGroupName]="i"
+                class="level-card-row mb-3"
+              >
+                <div class="level-card-header">
+                  <div class="level-pill-badge">
+                    <span class="level-number-badge">Level {{ i + 1 }}</span>
+                    <input
+                      type="text"
+                      class="form-control-custom form-control-sm level-name-input"
+                      formControlName="levelName"
+                      placeholder="e.g. Reporting Officer, HOD, HR Admin"
+                    />
+                  </div>
+
+                  <div class="level-header-actions">
+                    <!-- <span class="level-code-chip me-3">
+                      <span class="text-muted small">Code:</span>
+                      <code class="ms-1">{{ lvlGroup.get('levelCode')?.value || ('L' + (i + 1)) }}</code>
+                    </span> -->
+                    <button
+                      type="button"
+                      class="btn-delete-level"
+                      (click)="removeLevelGroup(i)"
+                      [disabled]="levelsArray.length <= 1"
+                      title="Remove this level"
+                    >
+                      <i class="bi bi-trash3-fill"></i>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="level-card-body">
+                  <!-- Side-by-Side Configuration Fields -->
+                  <div class="level-config-fields-row">
+                    <!-- Field 1: Approver Authority Type -->
+                    <div class="field-approver-type">
+                      <label class="form-label-custom">
+                        <i class="bi bi-person-gear text-primary"></i>
+                        <span>Approver Authority Type</span>
+                      </label>
+                      <div class="select-field-wrap">
+                        <select class="form-select-custom form-select-sm modern-field-select" formControlName="approverType">
+                          <option value="REPORTING_OFFICER">Reporting Officer (Applicant's Manager)</option>
+                          <option value="ROLE">Specific Role (e.g. HOD / HR Admin)</option>
+                          <option value="DESIGNATION">Designation Based</option>
+                          <option value="USER">Specific User / Official</option>
+                        </select>
+                      </div>
+                     
+                    </div>
+
+                    <!-- Field 2 (Conditional): Role Dropdown -->
+                    <div class="field-assigned-target" *ngIf="lvlGroup.get('approverType')?.value === 'ROLE'">
+                      <label class="form-label-custom">
+                        <i class="bi bi-shield-lock text-primary"></i>
+                        <span>Assigned Role</span>
+                      </label>
+                      <div class="select-field-wrap">
+                        <select class="form-select-custom form-select-sm modern-field-select" formControlName="approverRoleId">
+                          <option [ngValue]="null">Select Role...</option>
+                          <option *ngFor="let r of roles()" [ngValue]="r.id">{{ r.name }}</option>
+                        </select>
+                      </div>
+                    
+                    </div>
+
+                    <!-- Field 2 (Conditional): Designation Dropdown -->
+                    <div class="field-assigned-target" *ngIf="lvlGroup.get('approverType')?.value === 'DESIGNATION'">
+                      <label class="form-label-custom">
+                        <i class="bi bi-briefcase text-primary"></i>
+                        <span>Assigned Designation</span>
+                      </label>
+                      <div class="select-field-wrap">
+                        <select class="form-select-custom form-select-sm modern-field-select" formControlName="approverDesignationId">
+                          <option [ngValue]="null">Select Designation...</option>
+                          <option *ngFor="let d of designations()" [ngValue]="d.id">{{ d.name }}</option>
+                        </select>
+                      </div>
+                      <small class="field-hint-text">
+                        <i class="bi bi-info-circle"></i>
+                        <span>Designation that possesses approval rights.</span>
+                      </small>
+                    </div>
+
+                    <!-- Field 3: SLA (Days) -->
+                    <div class="field-sla-days">
+                      <label class="form-label-custom">
+                        <i class="bi bi-clock-history text-primary"></i>
+                        <span>SLA (Days)</span>
+                      </label>
+                      <div class="numeric-input-wrap">
+                        <input type="number" min="1" class="form-control-custom form-control-sm modern-num-input" formControlName="slaDays" />
+                        <span class="input-unit-tag">Days</span>
+                      </div>
+                    
+                    </div>
+
+                    <!-- Field 4: Escalation (Days) -->
+                    <div class="field-escalation-days">
+                      <label class="form-label-custom">
+                        <i class="bi bi-alarm text-warning"></i>
+                        <span>Escalation (Days)</span>
+                      </label>
+                      <div class="numeric-input-wrap">
+                        <input type="number" min="0" class="form-control-custom form-control-sm modern-num-input" formControlName="escalationDays" />
+                        <span class="input-unit-tag">Days</span>
+                      </div>
+                    
+                    </div>
+                  </div>
+
+                  <!-- Permission Checkboxes as Modern Chips -->
+                  <div class="permissions-section">
+                    <div class="permissions-header-row">
+                      <label class="form-label-custom permissions-title-label mb-0">
+                        <i class="bi bi-shield-check text-primary"></i>
+                        <span>Decision Permissions Allowed at this Level:</span>
+                      </label>
+                      <label class="permission-chip-item mandatory-chip mb-0" [class.is-checked]="lvlGroup.get('isMandatory')?.value">
+                        <input class="form-check-input permission-checkbox" type="checkbox" [id]="'man_' + i" formControlName="isMandatory" />
+                        <span class="permission-chip-content">
+                          <i class="bi bi-lock-fill text-indigo"></i>
+                          <span>Mandatory Level</span>
+                        </span>
+                      </label>
+                    </div>
+
+                    <div class="permissions-chips-grid">
+                      <label class="permission-chip-item" [class.is-checked]="lvlGroup.get('allowForward')?.value">
+                        <input class="form-check-input permission-checkbox" type="checkbox" [id]="'fwd_' + i" formControlName="allowForward" />
+                        <span class="permission-chip-content">
+                          <i class="bi bi-arrow-right-circle-fill text-primary"></i>
+                          <span>Allow Forward / Recommend</span>
+                        </span>
+                      </label>
+
+                      <label class="permission-chip-item" [class.is-checked]="lvlGroup.get('allowReturn')?.value">
+                        <input class="form-check-input permission-checkbox" type="checkbox" [id]="'ret_' + i" formControlName="allowReturn" />
+                        <span class="permission-chip-content">
+                          <i class="bi bi-arrow-counterclockwise text-warning"></i>
+                          <span>Allow Return / Query</span>
+                        </span>
+                      </label>
+
+                      <label class="permission-chip-item" [class.is-checked]="lvlGroup.get('allowReject')?.value">
+                        <input class="form-check-input permission-checkbox" type="checkbox" [id]="'rej_' + i" formControlName="allowReject" />
+                        <span class="permission-chip-content">
+                          <i class="bi bi-x-circle-fill text-danger"></i>
+                          <span>Allow Reject</span>
+                        </span>
+                      </label>
+
+                      <label class="permission-chip-item" [class.is-checked]="lvlGroup.get('allowApprove')?.value">
+                        <input class="form-check-input permission-checkbox" type="checkbox" [id]="'app_' + i" formControlName="allowApprove" />
+                        <span class="permission-chip-content">
+                          <i class="bi bi-check-circle-fill text-success"></i>
+                          <span>Allow Final Approve</span>
+                        </span>
+                      </label>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="modal-footer-custom px-0 pb-0 mt-3">
+              <button type="button" class="btn btn-secondary" (click)="isLevelDesignerModalOpen.set(false)">Cancel</button>
+              <button type="submit" class="btn btn-primary-custom" [disabled]="isSaving()">
+                <span *ngIf="isSaving()" class="spinner-border spinner-border-sm me-1"></span>
+                Save Workflow Levels
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==============================================================
+       MODAL 3: OFFICER / EMPLOYEE WORKFLOW MAPPING
+       ============================================================== -->
+  <div class="modal-backdrop-custom" *ngIf="isMappingModalOpen()">
+    <div class="modal-dialog-custom">
+      <div class="modal-content-custom">
+        <div class="modal-header-custom">
+          <div class="d-flex align-items-center gap-2">
+            <div class="modal-header-icon">
+              <i class="bi bi-person-gear"></i>
+            </div>
+            <div>
+              <h4 class="m-0">Officer &amp; Approver Mapping</h4>
+              <small class="text-muted">Workflow: <strong>{{ selectedWorkflow()?.workflowName }}</strong></small>
+            </div>
+          </div>
+          <button type="button" class="btn-close-custom" (click)="isMappingModalOpen.set(false)">&times;</button>
+        </div>
+
+        <div class="modal-body-custom">
+          <!-- Mapping Form -->
+          <form [formGroup]="mappingForm" (ngSubmit)="saveOfficerMapping()" class="border-bottom pb-4 mb-4">
+            <h6 class="fw-bold mb-3">Add Custom Approver Mapping (Override)</h6>
+            <div class="row g-3">
+              <div class="col-md-6">
+                <label class="form-label-custom">Workflow Level <span class="req">*</span></label>
+                <select class="form-select-custom form-select-sm" formControlName="workflowLevelId">
+                  <option [ngValue]="0">Select Level...</option>
+                  <option *ngFor="let l of workflowLevels()" [ngValue]="l.workflowLevelId || l.levelNo">
+                    Level {{ l.levelNo }} - {{ l.levelName }}
+                  </option>
+                </select>
+              </div>
+
+              <div class="col-md-6">
+                <label class="form-label-custom">Employee ID / Code <span class="req">*</span></label>
+                <input type="number" class="form-control-custom form-control-sm" formControlName="employeeId" placeholder="e.g. 1001" />
+              </div>
+
+              <div class="col-md-6">
+                <label class="form-label-custom">Assigned Approver User / Official ID <span class="req">*</span></label>
+                <input type="number" class="form-control-custom form-control-sm" formControlName="approverUserId" placeholder="e.g. 1" />
+              </div>
+
+              <div class="col-md-6">
+                <label class="form-label-custom">Effective Date <span class="req">*</span></label>
+                <input type="date" class="form-control-custom form-control-sm" formControlName="effectiveFrom" />
+              </div>
+
+              <div class="col-12 text-end">
+                <button type="submit" class="btn btn-sm btn-primary-custom" [disabled]="isSaving()">
+                  <i class="bi bi-plus-circle me-1"></i> Add Mapping
+                </button>
+              </div>
+            </div>
+          </form>
+
+          <!-- Existing Mappings List -->
+          <h6 class="fw-bold mb-2">Existing Mappings for this Workflow</h6>
+          <div class="table-responsive">
+            <table class="table table-sm align-middle">
+              <thead>
+                <tr>
+                  <th>Level</th>
+                  <th>Employee</th>
+                  <th>Approver Official</th>
+                  <th>Validity</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr *ngFor="let map of officerMappings()">
+                  <td><span class="badge bg-light text-dark border">Level {{ map.workflowLevelId }}</span></td>
+                  <td><strong>Emp #{{ map.employeeId }}</strong> {{ map.employeeName }}</td>
+                  <td><strong>Official #{{ map.approverUserId }}</strong> {{ map.approverUserName }}</td>
+                  <td>{{ map.effectiveFrom | date:'dd-MMM-yyyy' }}</td>
+                  <td>
+                    <span class="badge bg-success" *ngIf="map.isActive">Active</span>
+                    <span class="badge bg-secondary" *ngIf="!map.isActive">Inactive</span>
+                  </td>
+                </tr>
+                <tr *ngIf="officerMappings().length === 0">
+                  <td colspan="5" class="text-center text-muted py-3">
+                    No custom employee-to-officer mappings configured. Default role/manager resolution will apply.
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="modal-footer-custom">
+          <button type="button" class="btn btn-secondary" (click)="isMappingModalOpen.set(false)">Close</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

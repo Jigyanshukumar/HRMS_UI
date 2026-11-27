@@ -1,0 +1,431 @@
+<div class="task-leave-container">
+  <!-- Toast Notification -->
+  <div *ngIf="toastMessage()" class="toast-floating" [ngClass]="'toast-' + toastMessage()?.type">
+    <i class="bi" [ngClass]="toastMessage()?.type === 'success' ? 'bi-check-circle-fill' : 'bi-exclamation-triangle-fill'"></i>
+    <span>{{ toastMessage()?.text }}</span>
+    <button type="button" class="btn-close ms-auto" (click)="toastMessage.set(null)"></button>
+  </div>
+
+  <!-- Header Card -->
+  <div class="task-header-card">
+    <div class="header-left">
+      <div class="header-icon-box">
+        <i class="bi bi-calendar2-check-fill"></i>
+      </div>
+      <div>
+        <h2 class="header-title">{{ language.t('Task') }} &rarr; {{ language.t('Leave Approval Dashboard') }}</h2>
+        <p class="header-subtitle">
+          Multi-level workflow task queue. Review, recommend/forward, and approve assigned leave applications.
+        </p>
+      </div>
+    </div>
+    <div class="header-right">
+      <span class="badge-total-tasks">
+        <i class="bi bi-stack me-1"></i> {{ totalCount() }} Applications
+      </span>
+      <button class="btn btn-sm btn-outline-primary ms-2" (click)="loadAssignedLeaves(page())" [disabled]="loading()">
+        <i class="bi bi-arrow-clockwise" [class.spin]="loading()"></i> Refresh
+      </button>
+    </div>
+  </div>
+
+  <!-- Filter & Search Toolbar -->
+  <div class="task-toolbar-card">
+    <!-- Status Tabs -->
+    <div class="status-tabs">
+      <button type="button" class="tab-btn" [class.active]="selectedStatus === 'PENDING'" (click)="onFilterStatus('PENDING')">
+        <i class="bi bi-hourglass-split me-1"></i> Pending Tasks
+      </button>
+      <button type="button" class="tab-btn" [class.active]="selectedStatus === 'APPROVED'" (click)="onFilterStatus('APPROVED')">
+        <i class="bi bi-check2-circle me-1"></i> Approved
+      </button>
+      <button type="button" class="tab-btn" [class.active]="selectedStatus === 'REJECTED'" (click)="onFilterStatus('REJECTED')">
+        <i class="bi bi-x-circle me-1"></i> Rejected
+      </button>
+      <button type="button" class="tab-btn" [class.active]="selectedStatus === 'ALL'" (click)="onFilterStatus('ALL')">
+        <i class="bi bi-collection me-1"></i> All Records
+      </button>
+    </div>
+
+    <!-- Search & Date Filters Grid -->
+    <div class="filters-grid">
+      <div class="filter-col search-col">
+        <div class="search-input-group">
+          <i class="bi bi-search search-icon"></i>
+          <input type="text"
+                 class="form-control"
+                 placeholder="Search by Employee Code, Name, Application No..."
+                 [(ngModel)]="searchQuery"
+                 (keyup.enter)="onSearch()" />
+          <button *ngIf="searchQuery" type="button" class="btn-clear-search" (click)="searchQuery = ''; onSearch()">
+            <i class="bi bi-x"></i>
+          </button>
+        </div>
+      </div>
+
+      <div class="filter-col date-col">
+        <div class="date-input-group">
+          <span class="date-label">From:</span>
+          <input type="date" class="form-control" [(ngModel)]="fromDate" (change)="onSearch()" />
+        </div>
+      </div>
+
+      <div class="filter-col date-col">
+        <div class="date-input-group">
+          <span class="date-label">To:</span>
+          <input type="date" class="form-control" [(ngModel)]="toDate" (change)="onSearch()" />
+        </div>
+      </div>
+
+      <div class="filter-col actions-col">
+        <button type="button" class="btn btn-outline-secondary" (click)="onResetFilters()" title="Reset Filters">
+          <i class="bi bi-arrow-counterclockwise me-1"></i> Reset
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Data Table Card -->
+  <div class="task-table-card">
+    <div *ngIf="loading()" class="table-loading-overlay">
+      <div class="spinner-border text-primary" role="status">
+        <span class="visually-hidden">Loading...</span>
+      </div>
+      <p class="mt-2 text-muted">Loading assigned leave tasks...</p>
+    </div>
+
+    <div class="table-responsive">
+      <table class="table task-table align-middle">
+        <thead>
+          <tr>
+            <th style="width: 130px;">Application No</th>
+            <th>Employee</th>
+            <th>Designation &amp; Dept</th>
+            <th>Leave Type</th>
+            <th>Leave Dates</th>
+            <th>Total Days</th>
+            <th>Applied Date</th>
+            <th>Workflow Level</th>
+            <th>Status</th>
+            <th class="text-end" style="width: 140px;">Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          <!-- Empty State -->
+          <tr *ngIf="!loading() && leaves().length === 0">
+            <td colspan="10" class="text-center py-5">
+              <div class="empty-state-box">
+                <i class="bi bi-inbox empty-icon"></i>
+                <h5 class="empty-title">No Leave Tasks Found</h5>
+                <p class="empty-subtitle">
+                  {{ selectedStatus === 'PENDING' ? 'You have no pending leave applications awaiting your action.' : 'No records match the selected filter criteria.' }}
+                </p>
+                <button *ngIf="selectedStatus !== 'PENDING' || searchQuery || fromDate || toDate"
+                        type="button"
+                        class="btn btn-sm btn-outline-primary mt-2"
+                        (click)="onResetFilters()">
+                  Reset Filters
+                </button>
+              </div>
+            </td>
+          </tr>
+
+          <!-- Rows -->
+          <tr *ngFor="let item of leaves()" class="task-row">
+            <td>
+              <span class="app-no-badge">{{ item.applicationNo }}</span>
+            </td>
+            <td>
+              <div class="emp-profile-cell">
+                <div class="emp-avatar-mini">
+                  {{ item.employeeName.charAt(0).toUpperCase() }}
+                </div>
+                <div>
+                  <strong class="emp-name">{{ item.employeeName }}</strong>
+                  <span class="emp-code">({{ item.employeeCode }})</span>
+                </div>
+              </div>
+            </td>
+            <td>
+              <div class="desig-cell">
+                <span class="desig-title">{{ item.designationName || '—' }}</span>
+                <span class="dept-title">{{ item.departmentName || '—' }}</span>
+              </div>
+            </td>
+            <td>
+              <span class="badge-leave-type">{{ item.leaveTypeCode }}</span>
+              <span *ngIf="item.isHalfDay" class="badge-half-day ms-1">Half Day</span>
+            </td>
+            <td>
+              <div class="dates-cell">
+                <span class="date-from">{{ item.fromDate | date:'dd MMM yyyy' }}</span>
+                <span class="date-to-arrow">&rarr;</span>
+                <span class="date-to">{{ item.toDate | date:'dd MMM yyyy' }}</span>
+              </div>
+            </td>
+            <td>
+              <strong class="total-days-val">{{ item.totalDays }}</strong>
+              <span class="days-unit">day(s)</span>
+            </td>
+            <td>
+              <span class="applied-date-text">{{ item.appliedDate | date:'dd MMM yyyy, HH:mm' }}</span>
+            </td>
+            <td>
+              <div class="level-badge-cell">
+                <span class="badge-level-pill">
+                  <i class="bi bi-shield-lock-fill me-1"></i> L{{ item.currentLevelNo }}
+                </span>
+                <span class="level-name-sub">{{ item.currentLevelName }}</span>
+              </div>
+            </td>
+            <td>
+              <span class="badge-status" [ngClass]="getStatusClass(item.leaveStatus)">
+                {{ item.leaveStatus }}
+              </span>
+            </td>
+            <td class="text-end">
+              <button *ngIf="item.leaveStatus === 'PENDING'"
+                      type="button"
+                      class="btn btn-sm btn-action-review"
+                      (click)="openActionModal(item)">
+                <i class="bi bi-pencil-square me-1"></i> Review &amp; Act
+              </button>
+              <button *ngIf="item.leaveStatus !== 'PENDING'"
+                      type="button"
+                      class="btn btn-sm btn-action-view"
+                      (click)="openActionModal(item)">
+                <i class="bi bi-eye me-1"></i> Details
+              </button>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Pagination Footer -->
+    <div *ngIf="totalPages() > 1" class="task-pagination-footer">
+      <div class="pagination-info">
+        Showing Page {{ page() }} of {{ totalPages() }} ({{ totalCount() }} total applications)
+      </div>
+      <div class="pagination-controls">
+        <button type="button" class="page-nav-btn" [disabled]="page() <= 1" (click)="loadAssignedLeaves(page() - 1)">
+          <i class="bi bi-chevron-left"></i> Prev
+        </button>
+        <button *ngFor="let p of getPagesArray()"
+                type="button"
+                class="page-num-btn"
+                [class.active]="p === page()"
+                (click)="loadAssignedLeaves(p)">
+          {{ p }}
+        </button>
+        <button type="button" class="page-nav-btn" [disabled]="page() >= totalPages()" (click)="loadAssignedLeaves(page() + 1)">
+          Next <i class="bi bi-chevron-right"></i>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Review & Workflow Action Modal -->
+  <div *ngIf="actionModalOpen()" class="modal-backdrop-custom" (click)="closeActionModal()">
+    <div class="modal-dialog-custom" (click)="$event.stopPropagation()">
+      <div class="modal-content-custom">
+        <!-- Modal Header -->
+        <div class="modal-header-custom">
+          <div class="d-flex align-items-center gap-2">
+            <span class="modal-app-no">{{ leaveDetail()?.leave?.applicationNo }}</span>
+            <span class="badge-status" [ngClass]="getStatusClass(leaveDetail()?.leave?.leaveStatus || '')">
+              {{ leaveDetail()?.leave?.leaveStatus }}
+            </span>
+            <span class="badge-level-pill">
+              L{{ leaveDetail()?.leave?.currentLevelNo }} – {{ leaveDetail()?.leave?.currentLevelName }}
+            </span>
+          </div>
+          <button type="button" class="btn-close-modal" (click)="closeActionModal()">
+            <i class="bi bi-x-lg"></i>
+          </button>
+        </div>
+
+        <!-- Modal Body -->
+        <div class="modal-body-custom">
+          <div *ngIf="detailLoading()" class="text-center py-5">
+            <div class="spinner-border text-primary" role="status"></div>
+            <p class="mt-2 text-muted">Loading workflow details and history...</p>
+          </div>
+
+          <ng-container *ngIf="!detailLoading() && leaveDetail()">
+            <!-- Section 1: Applicant Profile Strip -->
+            <div class="applicant-strip">
+              <div class="applicant-info-left">
+                <div class="applicant-avatar-lg">
+                  {{ leaveDetail()?.leave?.employeeName?.charAt(0)?.toUpperCase() }}
+                </div>
+                <div>
+                  <h4 class="applicant-name">{{ leaveDetail()?.leave?.employeeName }}</h4>
+                  <div class="applicant-meta">
+                    <span><i class="bi bi-person-badge me-1"></i> {{ leaveDetail()?.leave?.employeeCode }}</span>
+                    <span>&bull;</span>
+                    <span><i class="bi bi-briefcase me-1"></i> {{ leaveDetail()?.leave?.designationName }}</span>
+                    <span>&bull;</span>
+                    <span><i class="bi bi-building me-1"></i> {{ leaveDetail()?.leave?.departmentName }}</span>
+                    <span *ngIf="leaveDetail()?.leave?.officeName">&bull;</span>
+                    <span *ngIf="leaveDetail()?.leave?.officeName"><i class="bi bi-geo-alt me-1"></i> {{ leaveDetail()?.leave?.officeName }}</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Balance Summary Widget -->
+              <div class="balance-summary-widget">
+                <div class="bal-item">
+                  <span class="bal-label">Available Balance</span>
+                  <strong class="bal-value text-success">{{ leaveDetail()?.availableBalance }} Days</strong>
+                </div>
+                <div class="bal-item">
+                  <span class="bal-label">Pending Approval</span>
+                  <strong class="bal-value text-warning">{{ leaveDetail()?.pendingBalance }} Days</strong>
+                </div>
+                <div class="bal-item">
+                  <span class="bal-label">Consumed (Approved)</span>
+                  <strong class="bal-value text-muted">{{ leaveDetail()?.consumedBalance }} Days</strong>
+                </div>
+              </div>
+            </div>
+
+            <!-- Section 2: Application Details Grid -->
+            <div class="detail-card mt-3">
+              <h5 class="detail-card-title"><i class="bi bi-file-earmark-text me-2 text-primary"></i> Leave Application Details</h5>
+              <div class="leave-details-grid">
+                <div class="detail-field">
+                  <span class="field-label">Leave Type</span>
+                  <strong class="field-value text-primary">{{ leaveDetail()?.leave?.leaveTypeCode }}</strong>
+                </div>
+                <div class="detail-field">
+                  <span class="field-label">Period Duration</span>
+                  <strong class="field-value">
+                    {{ leaveDetail()?.leave?.fromDate | date:'dd MMM yyyy' }} &rarr; {{ leaveDetail()?.leave?.toDate | date:'dd MMM yyyy' }}
+                  </strong>
+                </div>
+                <div class="detail-field">
+                  <span class="field-label">Chargeable Leave Days</span>
+                  <strong class="field-value text-dark">{{ leaveDetail()?.leave?.totalDays }} Day(s)</strong>
+                </div>
+                <div class="detail-field">
+                  <span class="field-label">Applied Date &amp; Time</span>
+                  <span class="field-value">{{ leaveDetail()?.leave?.appliedDate | date:'dd MMM yyyy, hh:mm a' }}</span>
+                </div>
+                <div class="detail-field full-width">
+                  <span class="field-label">Applicant Reason / Remarks</span>
+                  <div class="reason-quote-box">
+                    {{ leaveDetail()?.leave?.leaveReason || 'No detailed reason provided.' }}
+                  </div>
+                </div>
+                <div *ngIf="leaveDetail()?.leave?.latestRemarks" class="detail-field full-width">
+                  <span class="field-label">Latest Remarks on File</span>
+                  <div class="latest-remarks-box">
+                    <i class="bi bi-chat-left-quote me-1 text-primary"></i>
+                    {{ leaveDetail()?.leave?.latestRemarks }}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Section 3: Multi-Level Workflow Audit Trail -->
+            <div class="detail-card mt-3">
+              <h5 class="detail-card-title">
+                <i class="bi bi-diagram-3-fill me-2 text-primary"></i>
+                Workflow Approval History &amp; Audit Trail
+              </h5>
+              <div class="timeline-container">
+                <div *ngFor="let h of leaveDetail()?.auditHistory; let i = index" class="timeline-item">
+                  <div class="timeline-marker" [ngClass]="getActionBadgeClass(h.actionType)">
+                    <i class="bi" [ngClass]="{
+                      'bi-send-check': h.actionType === 'SUBMITTED',
+                      'bi-arrow-right-circle': h.actionType === 'FORWARD',
+                      'bi-check-circle-fill': h.actionType === 'APPROVE',
+                      'bi-x-circle-fill': h.actionType === 'REJECT'
+                    }"></i>
+                  </div>
+                  <div class="timeline-content">
+                    <div class="timeline-header">
+                      <div class="d-flex align-items-center gap-2">
+                        <span class="timeline-action-badge" [ngClass]="getActionBadgeClass(h.actionType)">{{ h.actionType }}</span>
+                        <strong class="timeline-actor">{{ h.actionByName }}</strong>
+                        <span *ngIf="h.actionByDesignation" class="timeline-desig">({{ h.actionByDesignation }})</span>
+                        <span *ngIf="h.levelName" class="badge-level-mini">{{ h.levelName }}</span>
+                      </div>
+                      <span class="timeline-date">{{ h.actionDate | date:'dd MMM yyyy, hh:mm a' }}</span>
+                    </div>
+                    <div *ngIf="h.actionRemarks" class="timeline-remarks">
+                      &ldquo;{{ h.actionRemarks }}&rdquo;
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Section 4: Action Box (Only if PENDING) -->
+            <div *ngIf="leaveDetail()?.leave?.leaveStatus === 'PENDING'" class="detail-card mt-3 action-box-card">
+              <h5 class="detail-card-title text-primary"><i class="bi bi-shield-check me-2"></i> Take Action on Application</h5>
+              
+              <div class="form-group mb-3">
+                <label for="actionRemarks" class="form-label fw-bold">
+                  Remarks / Comments
+                  <span class="text-danger" *ngIf="actionRemarksError()">*</span>
+                  <span class="text-muted fw-normal ms-1">(Mandatory for Rejection, Optional for Forward/Approve)</span>
+                </label>
+                <textarea id="actionRemarks"
+                          class="form-control"
+                          [class.is-invalid]="actionRemarksError()"
+                          rows="3"
+                          placeholder="Enter your approval remarks, forwarding notes, or reason for rejection..."
+                          [(ngModel)]="actionRemarks">
+                </textarea>
+                <div *ngIf="actionRemarksError()" class="invalid-feedback d-block">
+                  {{ actionRemarksError() }}
+                </div>
+              </div>
+
+              <!-- Action Buttons -->
+              <div class="d-flex flex-wrap align-items-center gap-2 pt-2 border-top">
+                <!-- Forward Button (if not final level and forward allowed) -->
+                <button *ngIf="leaveDetail()?.leave?.allowForward && !leaveDetail()?.leave?.isFinalLevel"
+                        type="button"
+                        class="btn btn-primary px-3"
+                        [disabled]="actionSubmitting()"
+                        (click)="performAction('FORWARD')">
+                  <i class="bi bi-arrow-right-circle me-1"></i>
+                  Forward to {{ leaveDetail()?.leave?.nextLevelName || 'Next Level' }}
+                </button>
+
+                <!-- Approve Button (if final level or direct approve allowed) -->
+                <button *ngIf="leaveDetail()?.leave?.allowApprove || leaveDetail()?.leave?.isFinalLevel"
+                        type="button"
+                        class="btn btn-success px-4"
+                        [disabled]="actionSubmitting()"
+                        (click)="performAction('APPROVE')">
+                  <i class="bi bi-check-circle-fill me-1"></i> Approve Leave Application
+                </button>
+
+                <!-- Reject Button -->
+                <button *ngIf="leaveDetail()?.leave?.allowReject"
+                        type="button"
+                        class="btn btn-outline-danger px-3 ms-auto"
+                        [disabled]="actionSubmitting()"
+                        (click)="performAction('REJECT')">
+                  <i class="bi bi-x-circle me-1"></i> Reject Application
+                </button>
+
+                <!-- Cancel / Close -->
+                <button type="button"
+                        class="btn btn-light ms-2"
+                        [disabled]="actionSubmitting()"
+                        (click)="closeActionModal()">
+                  Cancel
+                </button>
+              </div>
+            </div>
+          </ng-container>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
